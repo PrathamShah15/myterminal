@@ -1383,6 +1383,15 @@ static void t_tabs(void)
     type("sleep 0.5\necho typed-ahead\n");
     CHECK(wait_prompts(mark_prompts + 1, 5));
     CHECK(wait_text("\ntyped-ahead", 3));
+    /* fast typing across many prompts: every key arrives, in order */
+    for (int round = 0; round < 6; round++) {
+        mark();
+        type("rm -f typed\n");
+        for (int i = 0; i < 25; i++)
+            type("echo a b c d e f g h >> typed\n");
+        CHECK(wait_prompts(mark_prompts + 25, 20));
+        RUN("sort typed | uniq -c | tr -s ' '; tail -n +1 typed | wc -l"); IS(" 25 a b c d e f g h\n25");
+    }
     /* scrolling back and forth */
     RUN("seq 200");
     key("shift+Page_Up");

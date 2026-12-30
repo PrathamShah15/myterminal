@@ -62,8 +62,19 @@ typedef struct {
     uint64_t view;
     Selection sel;
     bool activity;
+    uint64_t sent;              /* M_INPUT bytes sent to the tab */
+    InputAck ack;               /* what it has seen of them */
+    Buf ahead;                  /* returned keys, complete once ack catches up */
+    Buf held;                   /* HeldKey: typed at the prompt before that */
     unsigned prompts;           /* prompts received, for the tests */
 } Tab;
+
+typedef struct {
+    KeySym key;
+    unsigned mods;
+    int n;
+    char text[128];
+} HeldKey;
 
 typedef struct {
     Display *dpy;
@@ -196,6 +207,8 @@ static void send_tab(Tab *t, MsgType type, const void *data, size_t n)
 {
     if (t->wfd < 0)
         return;
+    if (type == M_INPUT)
+        t->sent += n;
     for (const char *p = data; type == M_INPUT && n > MSG_CHUNK; p += MSG_CHUNK, n -= MSG_CHUNK, data = p)
         msg_append(&t->tx, type, p, MSG_CHUNK);
     msg_append(&t->tx, type, data, n);
@@ -253,6 +266,8 @@ static void tab_free(Tab *t)
     if (t->wfd >= 0) close(t->wfd);
     buf_free(&t->rx);
     buf_free(&t->tx);
+    buf_free(&t->ahead);
+    buf_free(&t->held);
     vt_free(t->vt);
     free(t->cwd);
     free(t->prompt);
@@ -760,6 +775,7 @@ static bool global_action(Gui *g, Tab *t, int a, Time time)
     case ACT_INTERRUPT:
         if (t->state == ST_PROMPT) {
             bool was_search = t->searching;
+            t->ahead.len = t->held.len = 0;     /* as a terminal does */
             leave_edit(g, t, "^C");
             ed_clear(&t->term);
             if (!was_search)
@@ -969,6 +985,10 @@ static void replay(Gui *g, Tab *t, const char *s, size_t n)
                 if (k == i + 2 && s[k] >= 'A' && s[k] <= 'D')
                     prompt_key(g, t, arrows[s[k] - 'A'], 0, "", 0);
                 i = k + 1;
+            } else if (n - i >= 2 && s[i + 1] == ']') {
+                /* a late answer to a colour query: skip to BEL or ESC \ */
+                for (i += 2; i < n && s[i] != '\a' && s[i] != '\033'; i++) { }
+                i += i < n && s[i] == '\033' ? 2 : 1;
             } else {
                 i++;
             }
@@ -982,6 +1002,47 @@ static void replay(Gui *g, Tab *t, const char *s, size_t n)
             i += (size_t)k;
         }
     }
+}
+
+static void run_key(Gui *g, Tab *t, KeySym key, unsigned mods, const char *text, int n)
+{
+    if (t->state == ST_PROMPT) {
+        prompt_key(g, t, key, mods, text, n);
+    } else if (t->state == ST_RUNNING) {
+        Buf b = {0};
+        key_bytes(t->vt, key, mods, text, n, &b);
+        if (b.len) {
+            send_tab(t, M_INPUT, b.s, b.len);
+            if (!t->follow || t->sel.active)
+                g->frame = true;
+            t->follow = true;
+            t->sel.active = false;
+        }
+        buf_free(&b);
+    }
+}
+
+/* Are keys sent to the last command still on their way back? */
+static bool keys_in_transit(const Tab *t)
+{
+    return t->state == ST_PROMPT && (t->ack.more || t->ack.received != t->sent);
+}
+
+/* Once all returned keys are here: edit them, then the ones typed since. */
+static void settle_keys(Gui *g, Tab *t)
+{
+    if (t->state != ST_PROMPT || keys_in_transit(t))
+        return;
+    Buf ahead = t->ahead, held = t->held;
+    t->ahead = t->held = (Buf){0};
+    replay(g, t, buf_str(&ahead), ahead.len);
+    for (size_t off = 0; off < held.len; off += sizeof(HeldKey)) {
+        HeldKey k;
+        memcpy(&k, held.s + off, sizeof k);
+        run_key(g, t, k.key, k.mods, k.text, k.n);
+    }
+    buf_free(&ahead);
+    buf_free(&held);
 }
 
 static void on_key(Gui *g, XKeyEvent *ev)
@@ -1017,19 +1078,13 @@ static void on_key(Gui *g, XKeyEvent *ev)
     int a = config_action(&g->cfg, key_normalize(mods, key), false);
     if (a >= 0 && global_action(g, t, a, ev->time))
         return;
-    if (t->state == ST_PROMPT) {
-        prompt_key(g, t, key, mods, text, n);
-    } else if (t->state == ST_RUNNING) {
-        Buf b = {0};
-        key_bytes(t->vt, key, mods, text, n, &b);
-        if (b.len) {
-            send_tab(t, M_INPUT, b.s, b.len);
-            if (!t->follow || t->sel.active)
-                g->frame = true;
-            t->follow = true;
-            t->sel.active = false;
-        }
-        buf_free(&b);
+    if (keys_in_transit(t)) {
+        HeldKey k = {.key = key, .mods = mods, .n = n};
+        if (n > 0)
+            memcpy(k.text, text, (size_t)n);
+        buf_add(&t->held, &k, sizeof k);
+    } else {
+        run_key(g, t, key, mods, text, n);
     }
 }
 
@@ -1358,9 +1413,16 @@ static void on_message(Gui *g, Tab *t, MsgType type, const char *data, size_t n)
         g->frame = true;
         break;
     case M_PROMPT: {
+        if (n < sizeof t->ack)
+            break;
+        InputAck ack;
+        memcpy(&ack, data, sizeof ack);
+        data += sizeof ack;
+        n -= sizeof ack;
         const char *nul = n ? memchr(data, '\0', n) : NULL;
         if (!nul)
             break;
+        t->ack = ack;
         erase_edit(t);
         free(t->cwd);
         free(t->prompt);
@@ -1378,10 +1440,15 @@ static void on_message(Gui *g, Tab *t, MsgType type, const char *data, size_t n)
             set_window_title(g);
         draw_edit(t);
         g->frame = true;
+        settle_keys(g, t);
         break;
     }
     case M_TYPEAHEAD:
-        replay(g, t, data, n);
+        if (n < sizeof t->ack)
+            break;
+        memcpy(&t->ack, data, sizeof t->ack);
+        buf_add(&t->ahead, data + sizeof t->ack, n - sizeof t->ack);
+        settle_keys(g, t);
         break;
     case M_CONFIG:
         reload_config(g, t);

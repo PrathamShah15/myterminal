@@ -582,6 +582,7 @@ static void receive(Shell *sh, MsgType type, const char *data, size_t n)
     Tabrt *rt = sh->rt;
     switch (type) {
     case M_INPUT:
+        rt->received += n;
         if (rt->fg && !rt->fg->done) {
             buf_add(&rt->fg->input, data, n);
             job_flush_input(rt->fg);

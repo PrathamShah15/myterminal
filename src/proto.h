@@ -22,11 +22,20 @@ typedef enum {
     /* tab -> GUI */
     M_OUTPUT,               /* bytes for the terminal emulator */
     M_FRESH,                /* move to a new line unless already on one */
-    M_PROMPT,               /* kind ('1' or '2'), cwd, NUL, prompt text */
-    M_TYPEAHEAD,            /* keys typed too early, to be edited after all */
+    M_PROMPT,               /* InputAck, kind ('1' or '2'), cwd, NUL, prompt text */
+    M_TYPEAHEAD,            /* InputAck, keys typed too early, to be edited after all */
     M_CONFIG,               /* the user asked for a configuration reload */
     M_EXIT,                 /* the shell is done; close the tab */
 } MsgType;
+
+/*
+ * Keys typed while a command runs travel to the tab and may come back. The GUI
+ * must not edit newer keys before those, so the tab says how much it has seen.
+ */
+typedef struct {
+    uint64_t received;      /* M_INPUT bytes that have reached the tab so far */
+    uint32_t more;          /* an M_TYPEAHEAD message follows this one */
+} InputAck;
 
 #define MSG_HEADER 5
 #define MSG_MAX (16u << 20)      /* anything larger means a corrupt stream */

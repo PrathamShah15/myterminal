@@ -48,6 +48,7 @@ struct Tabrt {
     Job *jobs, *fg;
     int clock;
     Buf typeahead;
+    uint64_t received;      /* M_INPUT bytes seen, see InputAck */
     bool hangup;            /* the GUI closed this tab */
     bool warned_jobs;       /* "there are stopped jobs" was shown */
     Buf partial;            /* lines of an incomplete command */

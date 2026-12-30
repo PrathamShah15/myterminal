@@ -109,7 +109,7 @@ make oracle     # replay recorded vim/less/top/... sessions in tmux and here, co
 |---|---|---|
 | `tests/unit.c` | emulator, re-wrapping, parser, history (8 concurrent writers and one killed inside the lock), configuration, editor | 939 |
 | `tests/bash_compat` | runs each case in bash and in MyTerminal; output and exit status must be equal | 244 cases |
-| `tests/gui_test.c` | drives the real window with X11 key and mouse events and reads the screen back | 358 in thread mode, 364 in process mode |
+| `tests/gui_test.c` | drives the real window with X11 key and mouse events and reads the screen back | 370 in thread mode, 376 in process mode |
 
 `docs/DESIGN.md` explains how it works and why.
 

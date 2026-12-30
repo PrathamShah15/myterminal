@@ -143,6 +143,8 @@ static void send_prompt(Shell *sh, bool continuation)
     const char *cwd = var_get(sh, "PWD"), *ps = var_get(sh, continuation ? "PS2" : "PS1");
     char *text = render_prompt(sh, ps ? ps : continuation ? "> " : sh->cfg.prompt);
     Buf b = {0};
+    InputAck ack = {.received = rt->received, .more = rt->typeahead.len > 0};
+    buf_add(&b, &ack, sizeof ack);
     buf_addc(&b, continuation ? '2' : '1');
     buf_adds(&b, cwd ? cwd : "/");
     buf_addc(&b, '\0');
@@ -321,7 +323,12 @@ void tab_main(TabArgs *args)
             free(m);
         }
         if (rt.typeahead.len && !sh.exiting) {
-            msg_send(rt.out, M_TYPEAHEAD, rt.typeahead.s, rt.typeahead.len);
+            Buf b = {0};
+            InputAck ack = {.received = rt.received};
+            buf_add(&b, &ack, sizeof ack);
+            buf_add(&b, rt.typeahead.s, rt.typeahead.len);
+            msg_send(rt.out, M_TYPEAHEAD, b.s, b.len);
+            buf_free(&b);
             rt.typeahead.len = 0;
         }
     }

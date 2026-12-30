@@ -152,7 +152,9 @@ or a loop is running, a flag stops the executor; loops check for messages at lea
 output cannot appear after the prompt that follows it.
 
 **Typing ahead.** Keys a program did not read are taken back from its PTY when it ends and are given to the next command
-or to the line editor.
+or to the line editor. A key can still be on its way to the tab when the prompt appears, while the next key already
+finds the editor. To keep them in order, the tab reports how many typed bytes it has received, and the GUI holds newer
+keys until everything it sent has come back.
 
 Tabs keep all signals blocked and children reset them. In the GUI, handlers only write a byte to a pipe.
 
