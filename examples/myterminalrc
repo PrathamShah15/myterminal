@@ -1,0 +1,27 @@
+# Sample ~/.myterminalrc - copy it to your home directory and edit.
+# Run `reload` in a tab to apply changes; `hotkeys` lists every action.
+
+set font "DejaVu Sans Mono"
+set font_size 12
+set columns 100
+set rows 30
+set scrollback 10000
+
+# Prompt escapes: \u user  \h host  \w directory  \W last part  \$ $ or #
+#                 \t time  \? exit status  \n newline  \e ESC (colours)
+set prompt "\e[1;32m\u@myterminal\e[0m:\e[1;34m\w\e[0m> "
+
+# Seconds between two runs of a multiWatch command
+set watch_interval 2
+
+# "a\<newline>b": join = one line, as bash does; keep = two lines
+set quoted_newline join
+
+# Colours: foreground, background, cursor, color0 .. color15
+set background #14161c
+set foreground #d8dce6
+
+# Keys. Invalid or conflicting bindings are reported and keep their default.
+#bind search-history ctrl+g
+#bind new-tab        ctrl+shift+n
+#bind next-tab       ctrl+tab

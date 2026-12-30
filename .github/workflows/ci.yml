@@ -1,0 +1,14 @@
+name: CI
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    strategy:
+      matrix:
+        cc: [gcc, clang]
+    steps:
+      - uses: actions/checkout@v4
+      - run: sudo apt-get update && sudo apt-get install -y libx11-dev libxft-dev xvfb fonts-dejavu-core clang vim less
+      - run: make CC=${{ matrix.cc }} CFLAGS="-O2 -g -Werror"
+      - run: make CC=${{ matrix.cc }} unit compat
+      - run: SLOW=3 make CC=${{ matrix.cc }} gui

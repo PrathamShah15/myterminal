@@ -1,0 +1,3 @@
+# caches that libfontconfig and libexpat keep until the process ends
+leak:libfontconfig
+leak:libexpat
