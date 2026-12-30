@@ -233,3 +233,4 @@ trap 'echo got; exit 5' TERM; sleep 5 & (sleep 0.1; kill -TERM $$) & wait; echo 
 trap 'echo a' EXIT; trap; trap - EXIT; trap; trap 'echo q' BADSIG 2>/dev/null; echo $?
 f() { trap 'echo in-f' EXIT; }; f; echo x; ls /nonexistent 2>/dev/null
 echo $UID $EUID $HOSTNAME; [ -n "$PPID" ] && echo ppid; sh -c 'echo "[$PPID]"' | grep -c "\[[0-9]"
+trap "" USR1; ./sub 2>/dev/null; bash -c true; (trap); echo end

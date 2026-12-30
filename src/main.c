@@ -1,5 +1,6 @@
 /* main.c - command line: the terminal window, or the shell on its own. */
 #include <locale.h>
+#include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -41,6 +42,11 @@ static int run_headless(int argc, char **argv, bool text)
     int skip = text ? 2 : 1;
     sh_init(&sh, name, h);
     sh.subshell = true;                 /* no job control without a window */
+    for (int s = 1; s < 32; s++) {      /* like bash, `trap` lists inherited ones */
+        struct sigaction sa;
+        if (sigaction(s, NULL, &sa) == 0 && sa.sa_handler == SIG_IGN)
+            sh.traps[s] = xstrdup("");
+    }
     if (argc > skip)
         sh_set_args(&sh, argv + skip, argc - skip);
     int st = text ? sh_run_string(&sh, argv[0], "-c") : sh_run_file(&sh, argv[0], argv[0]);
